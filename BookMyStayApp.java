@@ -2,88 +2,69 @@ import java.util.*;
 
 /**
  * BookMyStayApp
- * Use Case 10: Booking Cancellation & Inventory Rollback
+ * Use Case 11: Concurrent Booking Simulation (Thread Safety)
  * 
- * Demonstrates safe cancellation using Stack (LIFO)
- * and restoring inventory consistently.
+ * Demonstrates thread-safe booking using synchronization.
  * 
  * @author Aditya
- * @version 10.0
+ * @version 11.0
  */
-
-// ---------------- RESERVATION ----------------
-class Reservation {
-    String guestName;
-    String roomType;
-    String roomId;
-
-    Reservation(String guestName, String roomType, String roomId) {
-        this.guestName = guestName;
-        this.roomType = roomType;
-        this.roomId = roomId;
-    }
-}
 
 // ---------------- INVENTORY ----------------
 class RoomInventory {
-    private HashMap<String, Integer> inventory = new HashMap<>();
+    private Map<String, Integer> inventory = new HashMap<>();
 
     public RoomInventory() {
         inventory.put("Single Room", 1);
         inventory.put("Double Room", 1);
     }
 
-    public void increment(String roomType) {
-        inventory.put(roomType, inventory.get(roomType) + 1);
+    // synchronized → critical section
+    public synchronized boolean bookRoom(String roomType, String guest) {
+
+        int available = inventory.getOrDefault(roomType, 0);
+
+        if (available > 0) {
+            System.out.println(Thread.currentThread().getName() +
+                    " booking for " + guest);
+
+            inventory.put(roomType, available - 1);
+
+            System.out.println("Booking SUCCESS → " + guest +
+                    " got " + roomType);
+
+            return true;
+        } else {
+            System.out.println("Booking FAILED → " + guest +
+                    " no rooms available for " + roomType);
+            return false;
+        }
     }
 
     public void display() {
-        System.out.println("\n--- Inventory ---");
+        System.out.println("\nFinal Inventory:");
         for (var e : inventory.entrySet()) {
             System.out.println(e.getKey() + " → " + e.getValue());
         }
     }
 }
 
-// ---------------- CANCELLATION SERVICE ----------------
-class CancellationService {
+// ---------------- BOOKING TASK (THREAD) ----------------
+class BookingTask implements Runnable {
 
-    private Stack<String> rollbackStack = new Stack<>();
-    private Map<String, Reservation> activeBookings = new HashMap<>();
+    private RoomInventory inventory;
+    private String guestName;
+    private String roomType;
 
-    // Add booking (simulate confirmed booking)
-    public void addBooking(Reservation r) {
-        activeBookings.put(r.roomId, r);
+    BookingTask(RoomInventory inventory, String guestName, String roomType) {
+        this.inventory = inventory;
+        this.guestName = guestName;
+        this.roomType = roomType;
     }
 
-    // Cancel booking
-    public void cancel(String roomId, RoomInventory inventory) {
-
-        if (!activeBookings.containsKey(roomId)) {
-            System.out.println("Cancellation Failed → Invalid or already cancelled ID: " + roomId);
-            return;
-        }
-
-        Reservation r = activeBookings.get(roomId);
-
-        // Push to stack (for rollback tracking)
-        rollbackStack.push(roomId);
-
-        // Restore inventory
-        inventory.increment(r.roomType);
-
-        // Remove booking
-        activeBookings.remove(roomId);
-
-        System.out.println("Cancelled → Room ID: " + roomId + " | Restored: " + r.roomType);
-    }
-
-    // Show rollback stack
-    public void showRollback() {
-        System.out.println("\n--- Rollback Stack (LIFO) ---");
-        for (String id : rollbackStack) {
-            System.out.println(id);
-        }
+    @Override
+    public void run() {
+        inventory.bookRoom(roomType, guestName);
     }
 }
 
@@ -92,29 +73,35 @@ public class BookMyStayApp {
 
     public static void main(String[] args) {
 
-        System.out.println("===== Book My Stay App v10.0 =====");
+        System.out.println("===== Book My Stay App v11.0 =====");
 
         RoomInventory inventory = new RoomInventory();
-        CancellationService service = new CancellationService();
 
-        // Simulated confirmed bookings (from UC6)
-        Reservation r1 = new Reservation("Aditya", "Single Room", "SI_1111");
-        Reservation r2 = new Reservation("Rahul", "Double Room", "DO_2222");
+        // Simulating concurrent users
+        Thread t1 = new Thread(new BookingTask(inventory, "Aditya", "Single Room"));
+        Thread t2 = new Thread(new BookingTask(inventory, "Rahul", "Single Room"));
+        Thread t3 = new Thread(new BookingTask(inventory, "Sneha", "Double Room"));
+        Thread t4 = new Thread(new BookingTask(inventory, "Amit", "Double Room"));
 
-        service.addBooking(r1);
-        service.addBooking(r2);
+        // Start threads (concurrent execution)
+        t1.start();
+        t2.start();
+        t3.start();
+        t4.start();
 
-        // Cancel bookings
-        service.cancel("SI_1111", inventory);
-        service.cancel("SI_1111", inventory); // duplicate (should fail)
-        service.cancel("DO_2222", inventory);
+        // Wait for all threads
+        try {
+            t1.join();
+            t2.join();
+            t3.join();
+            t4.join();
+        } catch (InterruptedException e) {
+            e.printStackTrace();
+        }
 
-        // Show rollback
-        service.showRollback();
-
-        // Final inventory
+        // Final state
         inventory.display();
 
-        System.out.println("\nApplication Terminated.");
+        System.out.println("\nThread-safe booking completed.");
     }
 }
