@@ -2,70 +2,88 @@ import java.util.*;
 
 /**
  * BookMyStayApp
- * Use Case 9: Error Handling & Validation
+ * Use Case 10: Booking Cancellation & Inventory Rollback
  * 
- * Demonstrates validation, custom exceptions,
- * and safe system behavior.
+ * Demonstrates safe cancellation using Stack (LIFO)
+ * and restoring inventory consistently.
  * 
  * @author Aditya
- * @version 9.0
+ * @version 10.0
  */
 
-// ---------------- CUSTOM EXCEPTION ----------------
-class InvalidBookingException extends Exception {
-    public InvalidBookingException(String message) {
-        super(message);
-    }
-}
+// ---------------- RESERVATION ----------------
+class Reservation {
+    String guestName;
+    String roomType;
+    String roomId;
 
-// ---------------- VALIDATOR ----------------
-class BookingValidator {
-
-    private static final Set<String> validRoomTypes =
-            new HashSet<>(Arrays.asList("Single Room", "Double Room", "Suite Room"));
-
-    // Validate booking
-    public static void validate(String guestName, String roomType, int available)
-            throws InvalidBookingException {
-
-        if (guestName == null || guestName.isEmpty()) {
-            throw new InvalidBookingException("Guest name cannot be empty.");
-        }
-
-        if (!validRoomTypes.contains(roomType)) {
-            throw new InvalidBookingException("Invalid room type: " + roomType);
-        }
-
-        if (available <= 0) {
-            throw new InvalidBookingException("No rooms available for " + roomType);
-        }
+    Reservation(String guestName, String roomType, String roomId) {
+        this.guestName = guestName;
+        this.roomType = roomType;
+        this.roomId = roomId;
     }
 }
 
 // ---------------- INVENTORY ----------------
 class RoomInventory {
-
     private HashMap<String, Integer> inventory = new HashMap<>();
 
     public RoomInventory() {
         inventory.put("Single Room", 1);
         inventory.put("Double Room", 1);
-        inventory.put("Suite Room", 0);
     }
 
-    public int getAvailability(String roomType) {
-        return inventory.getOrDefault(roomType, 0);
+    public void increment(String roomType) {
+        inventory.put(roomType, inventory.get(roomType) + 1);
     }
 
-    public void decrement(String roomType) {
-        int current = inventory.get(roomType);
+    public void display() {
+        System.out.println("\n--- Inventory ---");
+        for (var e : inventory.entrySet()) {
+            System.out.println(e.getKey() + " → " + e.getValue());
+        }
+    }
+}
 
-        if (current <= 0) {
-            System.out.println("Error: Cannot decrement. No rooms left.");
+// ---------------- CANCELLATION SERVICE ----------------
+class CancellationService {
+
+    private Stack<String> rollbackStack = new Stack<>();
+    private Map<String, Reservation> activeBookings = new HashMap<>();
+
+    // Add booking (simulate confirmed booking)
+    public void addBooking(Reservation r) {
+        activeBookings.put(r.roomId, r);
+    }
+
+    // Cancel booking
+    public void cancel(String roomId, RoomInventory inventory) {
+
+        if (!activeBookings.containsKey(roomId)) {
+            System.out.println("Cancellation Failed → Invalid or already cancelled ID: " + roomId);
             return;
         }
 
-        inventory.put(roomType, current - 1);
+        Reservation r = activeBookings.get(roomId);
+
+        // Push to stack (for rollback tracking)
+        rollbackStack.push(roomId);
+
+        // Restore inventory
+        inventory.increment(r.roomType);
+
+        // Remove booking
+        activeBookings.remove(roomId);
+
+        System.out.println("Cancelled → Room ID: " + roomId + " | Restored: " + r.roomType);
+    }
+
+    // Show rollback stack
+    public void showRollback() {
+        System.out.println("\n--- Rollback Stack (LIFO) ---");
+        for (String id : rollbackStack) {
+            System.out.println(id);
+        }
     }
 }
 
@@ -74,35 +92,29 @@ public class BookMyStayApp {
 
     public static void main(String[] args) {
 
-        System.out.println("===== Book My Stay App v9.0 =====");
+        System.out.println("===== Book My Stay App v10.0 =====");
 
         RoomInventory inventory = new RoomInventory();
+        CancellationService service = new CancellationService();
 
-        // Test cases (valid + invalid)
-        processBooking("Aditya", "Single Room", inventory);
-        processBooking("", "Double Room", inventory);          // invalid name
-        processBooking("Rahul", "Luxury Room", inventory);     // invalid type
-        processBooking("Sneha", "Suite Room", inventory);      // no availability
+        // Simulated confirmed bookings (from UC6)
+        Reservation r1 = new Reservation("Aditya", "Single Room", "SI_1111");
+        Reservation r2 = new Reservation("Rahul", "Double Room", "DO_2222");
 
-        System.out.println("\nApplication continues safely...");
-    }
+        service.addBooking(r1);
+        service.addBooking(r2);
 
-    // Booking flow with validation
-    public static void processBooking(String name, String roomType, RoomInventory inventory) {
+        // Cancel bookings
+        service.cancel("SI_1111", inventory);
+        service.cancel("SI_1111", inventory); // duplicate (should fail)
+        service.cancel("DO_2222", inventory);
 
-        try {
-            int available = inventory.getAvailability(roomType);
+        // Show rollback
+        service.showRollback();
 
-            // Validate first (fail-fast)
-            BookingValidator.validate(name, roomType, available);
+        // Final inventory
+        inventory.display();
 
-            // If valid → proceed
-            inventory.decrement(roomType);
-
-            System.out.println("Booking successful → " + name + " | " + roomType);
-
-        } catch (InvalidBookingException e) {
-            System.out.println("Booking Failed → " + e.getMessage());
-        }
+        System.out.println("\nApplication Terminated.");
     }
 }
