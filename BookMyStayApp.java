@@ -1,70 +1,80 @@
+import java.io.*;
 import java.util.*;
 
 /**
  * BookMyStayApp
- * Use Case 11: Concurrent Booking Simulation (Thread Safety)
+ * Use Case 12: Data Persistence & System Recovery
  * 
- * Demonstrates thread-safe booking using synchronization.
+ * Demonstrates saving and restoring system state using serialization.
  * 
  * @author Aditya
- * @version 11.0
+ * @version 12.0
  */
 
 // ---------------- INVENTORY ----------------
-class RoomInventory {
-    private Map<String, Integer> inventory = new HashMap<>();
+class RoomInventory implements Serializable {
+    private static final long serialVersionUID = 1L;
+
+    HashMap<String, Integer> inventory = new HashMap<>();
 
     public RoomInventory() {
-        inventory.put("Single Room", 1);
+        inventory.put("Single Room", 2);
         inventory.put("Double Room", 1);
     }
 
-    // synchronized → critical section
-    public synchronized boolean bookRoom(String roomType, String guest) {
-
-        int available = inventory.getOrDefault(roomType, 0);
-
-        if (available > 0) {
-            System.out.println(Thread.currentThread().getName() +
-                    " booking for " + guest);
-
-            inventory.put(roomType, available - 1);
-
-            System.out.println("Booking SUCCESS → " + guest +
-                    " got " + roomType);
-
-            return true;
-        } else {
-            System.out.println("Booking FAILED → " + guest +
-                    " no rooms available for " + roomType);
-            return false;
-        }
-    }
-
     public void display() {
-        System.out.println("\nFinal Inventory:");
+        System.out.println("\n--- Inventory ---");
         for (var e : inventory.entrySet()) {
             System.out.println(e.getKey() + " → " + e.getValue());
         }
     }
 }
 
-// ---------------- BOOKING TASK (THREAD) ----------------
-class BookingTask implements Runnable {
+// ---------------- BOOKING HISTORY ----------------
+class BookingHistory implements Serializable {
+    private static final long serialVersionUID = 1L;
 
-    private RoomInventory inventory;
-    private String guestName;
-    private String roomType;
+    List<String> bookings = new ArrayList<>();
 
-    BookingTask(RoomInventory inventory, String guestName, String roomType) {
-        this.inventory = inventory;
-        this.guestName = guestName;
-        this.roomType = roomType;
+    public void add(String booking) {
+        bookings.add(booking);
     }
 
-    @Override
-    public void run() {
-        inventory.bookRoom(roomType, guestName);
+    public void display() {
+        System.out.println("\n--- Booking History ---");
+        for (String b : bookings) {
+            System.out.println(b);
+        }
+    }
+}
+
+// ---------------- PERSISTENCE SERVICE ----------------
+class PersistenceService {
+
+    private static final String FILE_NAME = "data.ser";
+
+    // Save state
+    public static void save(RoomInventory inventory, BookingHistory history) {
+        try (ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(FILE_NAME))) {
+            out.writeObject(inventory);
+            out.writeObject(history);
+            System.out.println("\nData saved successfully.");
+        } catch (IOException e) {
+            System.out.println("Error saving data: " + e.getMessage());
+        }
+    }
+
+    // Load state
+    public static Object[] load() {
+        try (ObjectInputStream in = new ObjectInputStream(new FileInputStream(FILE_NAME))) {
+            RoomInventory inventory = (RoomInventory) in.readObject();
+            BookingHistory history = (BookingHistory) in.readObject();
+            System.out.println("\nData loaded successfully.");
+            return new Object[]{inventory, history};
+        } catch (Exception e) {
+            System.out.println("\nNo previous data found. Starting fresh.");
+            return null;
+        }
     }
 }
 
@@ -73,35 +83,33 @@ public class BookMyStayApp {
 
     public static void main(String[] args) {
 
-        System.out.println("===== Book My Stay App v11.0 =====");
+        System.out.println("===== Book My Stay App v12.0 =====");
 
-        RoomInventory inventory = new RoomInventory();
+        RoomInventory inventory;
+        BookingHistory history;
 
-        // Simulating concurrent users
-        Thread t1 = new Thread(new BookingTask(inventory, "Aditya", "Single Room"));
-        Thread t2 = new Thread(new BookingTask(inventory, "Rahul", "Single Room"));
-        Thread t3 = new Thread(new BookingTask(inventory, "Sneha", "Double Room"));
-        Thread t4 = new Thread(new BookingTask(inventory, "Amit", "Double Room"));
+        // Try loading previous state
+        Object[] data = PersistenceService.load();
 
-        // Start threads (concurrent execution)
-        t1.start();
-        t2.start();
-        t3.start();
-        t4.start();
-
-        // Wait for all threads
-        try {
-            t1.join();
-            t2.join();
-            t3.join();
-            t4.join();
-        } catch (InterruptedException e) {
-            e.printStackTrace();
+        if (data != null) {
+            inventory = (RoomInventory) data[0];
+            history = (BookingHistory) data[1];
+        } else {
+            inventory = new RoomInventory();
+            history = new BookingHistory();
         }
 
-        // Final state
-        inventory.display();
+        // Simulate new booking
+        history.add("Aditya booked Single Room");
+        inventory.inventory.put("Single Room", inventory.inventory.get("Single Room") - 1);
 
-        System.out.println("\nThread-safe booking completed.");
+        // Display current state
+        inventory.display();
+        history.display();
+
+        // Save state before exit
+        PersistenceService.save(inventory, history);
+
+        System.out.println("\nApplication Terminated.");
     }
 }
